@@ -1,24 +1,23 @@
-import { appendFileSync } from 'node:fs';
+import { config } from './config';
 
-const logFile = '/tmp/api.log';
+const levels = ['debug', 'info', 'warn', 'error'] as const;
+type Level = (typeof levels)[number];
 
-type Fields = Record<string, unknown>;
-
-function format(message: string, fields: Fields): string {
-  if (message === 'request') {
-    return `${fields.method} ${fields.path} ${fields.status} ${fields.durationMs}ms`;
+function log(level: Level, message: string, fields: Record<string, unknown> = {}) {
+  if (levels.indexOf(level) < levels.indexOf(config.logLevel as Level)) {
+    return;
   }
-  const extra = Object.entries(fields).map(([key, value]) => `${key}=${value}`);
-  return [message, ...extra].join(' ');
-}
-
-function write(level: string, message: string, fields: Fields = {}) {
-  const line = `${new Date().toISOString()} ${level} ${format(message, fields)}\n`;
-  appendFileSync(logFile, line);
+  const line = JSON.stringify({ time: new Date().toISOString(), level, message, ...fields });
+  if (level === 'error') {
+    console.error(line);
+  } else {
+    console.log(line);
+  }
 }
 
 export const logger = {
-  info: (message: string, fields?: Fields) => write('INFO', message, fields),
-  warn: (message: string, fields?: Fields) => write('WARN', message, fields),
-  error: (message: string, fields?: Fields) => write('ERROR', message, fields),
+  debug: (message: string, fields?: Record<string, unknown>) => log('debug', message, fields),
+  info: (message: string, fields?: Record<string, unknown>) => log('info', message, fields),
+  warn: (message: string, fields?: Record<string, unknown>) => log('warn', message, fields),
+  error: (message: string, fields?: Record<string, unknown>) => log('error', message, fields),
 };
