@@ -29,3 +29,26 @@ jobs:
         with:
           dockerfile: Dockerfile
           failure-threshold: warning
+
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Create a throwaway database password
+        run: |
+          mkdir -p secrets
+          openssl rand -base64 24 > secrets/db_password.txt
+      - name: Build and start the stack
+        run: docker compose up --build --wait
+      - name: Run migrations
+        run: docker compose run --rm api node dist/migrate.js
+      - name: Check the API
+        run: |
+          curl -sS --fail-with-body http://localhost:3000/health
+          curl -sS --fail-with-body --data-binary 'hello from CI' -H 'Content-Type: text/plain' http://localhost:3000/uploads
+      - name: Show the logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
