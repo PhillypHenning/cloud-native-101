@@ -44,8 +44,10 @@ jobs:
         run: docker compose run --rm api node dist/migrate.js
       - name: Check the API
         run: |
-          curl -sS --fail-with-body http://localhost:3000/health
-          curl -sS --fail-with-body --data-binary 'hello from CI' -H 'Content-Type: text/plain' http://localhost:3000/uploads
+          curl --fail-with-body http://localhost:3000/health
+          ID=$(curl --fail-with-body --data-binary 'hello from CI' -H 'Content-Type: text/plain' http://localhost:3000/uploads | jq -r .id)
+          BODY=$(curl --fail-with-body "http://localhost:3000/uploads/$ID")
+          test "$BODY" = 'hello from CI'
       - name: Show the logs
         if: failure()
         run: docker compose logs
