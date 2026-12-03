@@ -8,7 +8,7 @@ COPY src ./src
 RUN npm run build
 
 # Runtime stage: only what's needed to run it
-FROM node:latest
+FROM node:24-slim
 ENV NODE_ENV=production
 WORKDIR /app
 COPY package.json package-lock.json ./
