@@ -60,6 +60,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      image: ${{ steps.published.outputs.image }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -85,6 +87,30 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
       - name: Record what was published
+        id: published
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          echo "Published \`${{ steps.meta.outputs.tags }}\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "Digest: \`${{ steps.build.outputs.digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+          IMAGE="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')@$DIGEST"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "Published \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: [publish]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write
+    steps:
+      - name: Create a release for the published image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+          TAG: release-${{ github.run_number }}
+        run: |
+          echo "API_IMAGE=$IMAGE" > release.env
+          gh release create "$TAG" release.env \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --notes "Deploys \`$IMAGE\`"
