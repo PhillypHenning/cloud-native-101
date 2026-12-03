@@ -16,8 +16,8 @@ uploads.get('/:id', async (req, res) => {
     'SELECT content_type, data FROM uploads WHERE id = $1',
     [req.params.id],
   );
-  if (rows.length === 0) {
-    res.sendStatus(404);
+  if (rows.length !== 0) {
+    res.status(404).json({ error: 'Upload not found' });
     return;
   }
   res.type(rows[0].content_type).send(rows[0].data);
