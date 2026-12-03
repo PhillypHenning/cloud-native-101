@@ -1,26 +1,24 @@
 import express, { Router } from 'express';
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-
-const uploadsDir = '/app/uploads';
+import { pool } from './db';
 
 export const uploads = Router();
 
 uploads.post('/', express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
-  await mkdir(uploadsDir, { recursive: true });
-  const id = randomUUID();
-  await writeFile(path.join(uploadsDir, id), req.body ?? Buffer.alloc(0));
-  res.status(201).json({ id });
+  const { rows } = await pool.query(
+    'INSERT INTO uploads (content_type, data) VALUES ($1, $2) RETURNING id',
+    [req.get('content-type') ?? 'application/octet-stream', req.body],
+  );
+  res.status(201).json({ id: rows[0].id });
 });
 
 uploads.get('/:id', async (req, res) => {
-  let data: Buffer;
-  try {
-    data = await readFile(path.join(uploadsDir, path.basename(req.params.id)));
-  } catch {
+  const { rows } = await pool.query(
+    'SELECT content_type, data FROM uploads WHERE id = $1',
+    [req.params.id],
+  );
+  if (rows.length === 0) {
     res.sendStatus(404);
     return;
   }
-  res.type('application/octet-stream').send(data);
+  res.type(rows[0].content_type).send(rows[0].data);
 });

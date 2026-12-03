@@ -1,8 +1,8 @@
 import express from 'express';
-import settings from './config.json';
+import { config } from './config';
 import { logger } from './logger';
-import { setupSchema } from './schema';
 import { uploads } from './uploads';
+import { pool } from './db';
 
 const app = express();
 
@@ -10,26 +10,41 @@ app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
   res.on('finish', () => {
-    // Request lines are info-level, so skip them at the warn and error levels.
-    if (settings.logLevel === 'warn' || settings.logLevel === 'error') {
-      return;
-    }
-    logger.info('request', {
+    const fields = {
       method: req.method,
       path,
       status: res.statusCode,
       durationMs: Date.now() - start,
-    });
+    };
+    if (path === '/health') {
+      logger.debug('request', fields);
+    } else {
+      logger.info('request', fields);
+    }
   });
   next();
 });
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok' });
+app.get('/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok' });
+  } catch {
+    res.status(503).json({ status: 'unavailable' });
+  }
 });
 
 app.use('/uploads', uploads);
 
-setupSchema().then(() => {
-  app.listen(settings.port, () => console.log(`API listening on port ${settings.port}`));
+const server = app.listen(config.port, () => {
+  logger.info('API listening', { port: config.port });
+});
+
+process.on('SIGTERM', () => {
+  logger.info('SIGTERM received, shutting down');
+  server.close(async () => {
+    await pool.end();
+    logger.info('Shutdown complete');
+    process.exit(0);
+  });
 });
